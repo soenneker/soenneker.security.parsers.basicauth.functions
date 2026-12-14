@@ -61,8 +61,9 @@ public static class BasicAuthParser
         if (b64.Length == 0 || b64.Length > _maxBase64Chars)
             return false;
 
-        int maxBytes = b64.Length * 3 / 4 + 3;
-        byte[] bytes = ArrayPool<byte>.Shared.Rent(maxBytes);
+        int maxBytes = b64.Length / 4 * 3;
+        byte[]? rentedBytes = null;
+        Span<byte> bytes = maxBytes <= 256 ? stackalloc byte[maxBytes] : (rentedBytes = ArrayPool<byte>.Shared.Rent(maxBytes)).AsSpan(0, maxBytes);
         int bytesWritten = 0;
         char[]? rentedChars = null;
 
@@ -71,9 +72,8 @@ public static class BasicAuthParser
             if (!Convert.TryFromBase64Chars(b64, bytes, out bytesWritten) || bytesWritten == 0)
                 return false;
 
-            int maxChars = Encoding.UTF8.GetMaxCharCount(bytesWritten);
-            rentedChars = ArrayPool<char>.Shared.Rent(maxChars);
-            int charsWritten = Encoding.UTF8.GetChars(bytes, 0, bytesWritten, rentedChars, 0);
+            rentedChars = ArrayPool<char>.Shared.Rent(bytesWritten);
+            int charsWritten = Encoding.UTF8.GetChars(bytes[..bytesWritten], rentedChars);
 
             Span<char> span = rentedChars.AsSpan(0, charsWritten);
             int colon = span.IndexOf(':');
@@ -94,8 +94,9 @@ public static class BasicAuthParser
                 ArrayPool<char>.Shared.Return(rentedChars);
             }
 
-            CryptographicOperations.ZeroMemory(bytes.AsSpan(0, bytesWritten));
-            ArrayPool<byte>.Shared.Return(bytes);
+            CryptographicOperations.ZeroMemory(bytes);
+            if (rentedBytes is not null)
+                ArrayPool<byte>.Shared.Return(rentedBytes);
         }
     }
 
