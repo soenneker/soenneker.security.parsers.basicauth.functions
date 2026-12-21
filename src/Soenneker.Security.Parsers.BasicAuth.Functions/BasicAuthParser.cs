@@ -33,18 +33,13 @@ public static class BasicAuthParser
         if (!request.Headers.TryGetValues("Authorization", out IEnumerable<string>? values))
             return false;
 
-        string? value = null;
+        if (values is string[] { Length: > 0 } headers)
+            return TryParseFromAuthorizationHeader(headers[0], out username, out password, out charBufferToClear);
 
-        foreach (string v in values)
-        {
-            value = v;
-            break;
-        } // first value only
+        foreach (string value in values)
+            return TryParseFromAuthorizationHeader(value, out username, out password, out charBufferToClear);
 
-        if (value is null)
-            return false;
-
-        return TryParseFromAuthorizationHeader(value, out username, out password, out charBufferToClear);
+        return false;
     }
 
     private static bool TryParseFromAuthorizationHeader(string? authorizationValue, out ReadOnlySpan<char> username, out ReadOnlySpan<char> password,
